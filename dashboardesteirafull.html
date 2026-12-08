@@ -130,6 +130,7 @@ tr.s td:first-child{padding-left:14px;color:var(--muted)}
 <div class="two">
   <section class="sec">
     <div class="sh"><h2>Motivos de não elegibilidade</h2><span id="neTot" class="num"></span></div>
+    <p id="neMsg" style="color:var(--muted);font-size:13px;background:#F1F4F8;border-radius:8px;padding:14px 16px;margin:0" hidden>Selecione um portfólio no filtro para ver os motivos de não elegibilidade.</p>
     <table id="tNe"><colgroup><col class="a"><col class="b"><col class="c"><col class="d"></colgroup><thead><tr><th>Motivo</th><th>Regra</th><th>Quantidade</th><th>%</th></tr></thead><tbody id="neBody"></tbody></table>
     <button class="more" id="neMore" hidden></button>
   </section>
@@ -185,13 +186,13 @@ WEEKS.forEach((w,wi)=>SEGS.forEach(s=>{
 const D1='2026-12-04';
 // etapas depois da elegibilidade: conversao e situacoes de quem ficou parado
 const STG=[['Cadastro no Dejur',.95,[['Aguardando envio ao Dejur',.6],['Aguardando retorno do Dejur',.35],['Erro no retorno',.05]]],
- ['Busca de documentos',.7,[['Busca em andamento',.62],['Escalonado à agência',.25],['Escalonado à gerência ou diretoria',.05],['Não localizado',.08]]],
+ ['Busca de documentos',.7,[['Busca em andamento',.62],['Escalonado à agência',.25],['Escalonado à gerência ou diretoria',.05],['Sem posicionamento agência',.08]]],
  ['Notificação',.85,[['Notificação em andamento',.7],['Notificação negativa',.3]]],
  ['Distribuição',.9,[['Aguardando distribuição',.7],['Exceção de regra',.3]]],
  ['Pré-ajuizamento',.3,[['Em tratativa no escritório',.55],['Com ocorrência',.35],['Guia para ajuizar',.1]]]];
 const NAMES=['Postados','Elegíveis','Cadastro Dejur','Busca de Documentos','Notificação','Distribuídos','Pré-ajuizamento'];
-const SKIP={}; // etapas que o segmento nao percorre: Cartoes sem Dejur (0); Notificacao (2) so para Banco e BBF
-SEGS.forEach(x=>{SKIP[x.id]=(x.id==='cartoes'?[0]:[]).concat(x.id==='banco'||x.id==='bbf'?[]:[2])});
+const SKIP={}; // etapas que o segmento nao percorre: Cartoes sem Dejur (0); Busca de Documentos (1) so para Banco, CPR e Atacado; Notificacao (2) so para Banco e BBF
+SEGS.forEach(x=>{SKIP[x.id]=(x.id==='cartoes'?[0]:[]).concat(['banco','cpr','atacado'].includes(x.id)?[]:[1]).concat(x.id==='banco'||x.id==='bbf'?[]:[2])});
 LOADS.forEach(l=>{let v=l.el;l.dn=[];l.gp=[];STG.forEach((g,i)=>{if((SKIP[l.s]||[]).includes(i)){l.dn.push(0);l.gp.push(0);return}const n=Math.round(v*g[1]*(.93+.14*rnd()));l.gp.push(v-n);l.dn.push(n);v=n})});
 // dias uteis e distribuido por dia (ajustado ao total distribuido de cada segmento)
 const DAYS=[];for(let d=new Date(WEEKS[0]+'T00:00:00Z');d.toISOString().slice(0,10)<=D1;d.setUTCDate(d.getUTCDate()+1))if(d.getUTCDay()%6)DAYS.push(d.toISOString().slice(0,10));
@@ -213,13 +214,16 @@ function openM(i){
   if(st.seg&&skip(st.seg))h='<p style="color:var(--muted)">Este portfólio não passa por esta etapa.</p>';
   else{
     const stop=i>1?M.gp[i-2]:i?M.no:0;
-    h='<div class="st"><div><b class="num">'+fmt(M.v[i])+'</b>'+(i?'nesta etapa':'postados')+'</div><div><b class="num">'+(i?pct(M.v[i],M.v[0]):'100%')+'</b>do postado</div><div><b class="num">'+(i?fmt(stop):'0')+'</b>'+(i===1?'não elegíveis':'parados na etapa')+'</div></div>';
-    if(i>1){let left=stop;const sit=STG[i-2][2];
+    h='<div class="st"><div><b class="num">'+fmt(M.v[i])+'</b>'+(i===4?'notificações positivas':i?'nesta etapa':'postados')+'</div><div><b class="num">'+(i?pct(M.v[i],M.v[0]):'100%')+'</b>do postado</div><div><b class="num">'+(i?fmt(stop):'0')+'</b>'+(i===1?'não elegíveis':'parados na etapa')+'</div></div>';
+    if(i===4){const all=M.v[4]+stop,neg=Math.round(stop*.3),rows=[['Notificação positiva',M.v[4]],['Notificação em andamento',stop-neg],['Notificação negativa',neg]],mx=Math.max(1,...rows.map(r=>r[1]));
+      h+='<h3>Situação das notificações</h3>'+tb(['Situação','','Quantidade','%'],rows.map(r=>'<tr><td>'+r[0]+'</td><td class="bx"><i style="width:'+r[1]/mx*100+'%;background:'+col+'"></i></td><td class="q num">'+fmt(r[1])+'</td><td class="pc num">'+pct(r[1],all)+'</td></tr>').join(''))}
+    else if(i>1){let left=stop;const sit=STG[i-2][2];
       h+='<h3>Situação dos parados</h3>'+tb(['Situação','','Quantidade','%'],sit.map((r,j)=>{const x=j===sit.length-1?left:Math.round(stop*r[1]);left-=x;return '<tr><td>'+r[0]+'</td><td class="bx"><i style="width:'+r[1]/sit[0][1]*100+'%;background:'+col+'"></i></td><td class="q num">'+fmt(x)+'</td><td class="pc num">'+pct(x,stop)+'</td></tr>'}).join(''))}
-    if(i===1){const ks=Object.keys(M.c).sort((a,b)=>M.c[b]-M.c[a]).slice(0,5),mx=M.c[ks[0]]||1;
+    if(i===1&&!st.seg)h+='<h3>Principais motivos de não elegibilidade</h3><p style="color:var(--muted);font-size:13px">Selecione um portfólio no filtro para ver os motivos.</p>';
+    if(i===1&&st.seg){const ks=Object.keys(M.c).sort((a,b)=>M.c[b]-M.c[a]).slice(0,5),mx=M.c[ks[0]]||1;
       h+='<h3>Principais motivos de não elegibilidade</h3>'+tb(['Motivo','','Quantidade','%'],ks.map(k=>'<tr><td>'+R[k][0]+'</td><td class="bx"><i style="width:'+M.c[k]/mx*100+'%;background:'+col+'"></i></td><td class="q num">'+fmt(M.c[k])+'</td><td class="pc num">'+pct(M.c[k],M.no)+'</td></tr>').join(''))}
-    const sg=SEGS.filter(x=>M.per[x.id]);
-    if(sg.length>1)h+='<h3>Por portfólio</h3>'+tb(['Portfólio','Quantidade',i===1?'Não elegíveis':'Parados na etapa'].slice(0,i?3:2),sg.map(x=>{const p=M.per[x.id];return '<tr><td>'+x.n+'</td>'+(skip(x.id)?'<td colspan="2" class="pc">não se aplica</td>':'<td class="q num">'+fmt(p.v[i])+'</td>'+(i?'<td class="num">'+fmt(i>1?p.gp[i-2]:p.no)+'</td>':''))+'</tr>'}).join(''));
+    const sg=SEGS.filter(x=>M.per[x.id]&&!skip(x.id));
+    if(sg.length>(st.seg?1:0))h+='<h3>Por portfólio</h3>'+tb(['Portfólio','Quantidade',i===1?'Não elegíveis':'Parados na etapa'].slice(0,i?3:2),sg.map(x=>{const p=M.per[x.id];return '<tr><td>'+x.n+'</td>'+(skip(x.id)?'<td colspan="2" class="pc">não se aplica</td>':'<td class="q num">'+fmt(p.v[i])+'</td>'+(i?'<td class="num">'+fmt(i>1?p.gp[i-2]:p.no)+'</td>':''))+'</tr>'}).join(''));
   }
   $('mdB').innerHTML=h;$('ov').hidden=false;$('mdX').focus();
 }
@@ -246,7 +250,7 @@ function render(){
   const ks=Object.keys(c).filter(k=>c[k]>0).sort((a,b)=>c[b]-c[a]),show=st.all?ks:ks.slice(0,8);
   $('neTot').textContent=fmt(no)+' não elegíveis · '+pct(no,v[0])+' do postado';
   $('neBody').innerHTML=show.map(k=>'<tr><td>'+R[k][0]+'</td><td class="rg">'+F[R[k][1]].replace(' (Fase 1)','')+'</td><td class="q num">'+fmt(c[k])+'</td><td class="pc num">'+pct(c[k],no)+'</td></tr>').join('')||'<tr><td colspan="4">Nenhuma postagem no período.</td></tr>';
-  $('neMore').hidden=ks.length<=8;$('neMore').textContent=st.all?'Mostrar menos':'Ver os '+ks.length+' motivos';
+  $('neMsg').hidden=!!st.seg;$('tNe').hidden=!st.seg;$('neMore').hidden=!st.seg||ks.length<=8;$('neMore').textContent=st.all?'Mostrar menos':'Ver os '+ks.length+' motivos';
   // distribuido por dia
   const di=DAYS.map((d,i)=>i).filter(i=>DAYS[i]>=st.from&&DAYS[i]<=st.to).reverse();
   const rws=SEGS.filter(x=>!st.seg||st.seg===x.id).map(x=>[x.n,di.map(i=>sc(DIST[x.id][i],x.id))]),ct=di.map((_,j)=>rws.reduce((a,r)=>a+r[1][j],0)),sum=ct.reduce((a,b)=>a+b,0);
